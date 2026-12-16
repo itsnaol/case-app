@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Star Cases</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box;margin:0}
+body{font-family:system-ui,sans-serif;color:#fff;background:radial-gradient(circle at 90% 60%,#241e50,#04132b 60%) fixed #04132b;padding:16px 16px 110px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.av{width:54px;height:54px;border-radius:50%;background:#1b3158;display:grid;place-items:center;font-size:28px}
+h1{font-size:22px}h2{font-size:20px;margin:22px 0 12px}
+button{font:inherit;color:#fff;border:0;border-radius:14px;padding:12px 18px;background:#3fa843;font-weight:600;cursor:pointer}
+button:disabled{opacity:.45}
+header button{margin-left:auto}
+.card{border:1px solid #6b6ee055;border-radius:20px;padding:18px;margin-bottom:14px;background:linear-gradient(115deg,#2448b5,#5e2bb0);display:flex;align-items:center;gap:16px}
+.card .i{font-size:64px}
+.gold{color:#ffcf4d;font-weight:700}small{color:#9db4da}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{background:#0a1d3b;border:1px solid #3d5d8a66;border-radius:18px;padding:14px;text-align:center}
+.tile .i{font-size:54px}
+.feed{display:flex;gap:10px;overflow-x:auto}
+.feed .tile{min-width:145px}
+nav{position:fixed;left:12px;right:12px;bottom:12px;display:flex;background:#06152ff0;border:1px solid #2b4264;border-radius:24px;padding:6px}
+nav button{flex:1;background:none;padding:8px 0;font-size:11px;font-weight:400;color:#8da2c6}
+nav button span{display:block;font-size:22px}
+nav button.on{background:#0d3038;color:#61e0c4}
+.page{display:none}.page.on{display:block}
+#modal{position:fixed;inset:0;background:#020a18f2;display:none;overflow-y:auto;padding:28px 16px;z-index:9;text-align:center}
+.reel{position:relative;overflow:hidden;border:1px solid #3d5d8a;border-radius:18px;margin:20px 0}
+.reel:after{content:"";position:absolute;top:0;bottom:0;left:50%;width:3px;background:#ffcf4d}
+#strip{display:flex}
+.it{min-width:110px;padding:18px 0;font-size:52px}
+.row{display:flex;align-items:center;gap:10px;background:#0a1d3b;border-radius:14px;padding:10px;margin-top:8px;text-align:left}
+.row b:last-child,.row button{margin-left:auto}
+.demo{text-align:center;font-size:12px;color:#7f94b8;margin-top:20px}
+</style></head><body>
+<header><div class="av">😎</div><div><h1 id="title">Home</h1><b><span id="bal"></span> ★</b></div><button onclick="topup()">Top up</button></header>
+
+<div class="page on" id="Home">
+ <div class="card"><div class="i">🎁</div><div><h1>Daily case</h1><p id="dailyT"></p><br><button id="dailyB" onclick="openCase(0)">Open free</button></div></div>
+ <div class="card" onclick="openCase(4)"><div><small>CASE OF THE DAY</small><h1>Spark Ring</h1><div class="gold" style="font-size:28px">149 ★</div></div><div class="i" style="margin-left:auto">💍</div></div>
+ <h2>Just won (your spins)</h2><div class="feed" id="feed"></div>
+ <h2>Cases</h2><div class="grid" id="cases"></div>
+ <p class="demo">Demo mode: Stars here have no real value</p>
+</div>
+<div class="page" id="Inventory"><div id="inv"></div></div>
+<div class="page" id="Friends"><div class="tile"><div class="i">👥</div><h2>Invite friends</h2><small>Share your link with friends</small><br><br><button onclick="share()">Invite</button></div></div>
+<div class="page" id="Rating"><div id="rank"></div></div>
+<div class="page" id="Rewards"><div id="tasks"></div></div>
+
+<nav id="nav"></nav>
+<div id="modal"></div>
+
+<script>
+const tg=window.Telegram?.WebApp; tg?.ready(); tg?.expand();
+const BOT="YourBotUsername";
+const P=(e,n,v,c)=>({e,n,v,c});
+const make=(p)=>[P('💝','Love Heart',Math.round(p*.3),50),P('🍭','Lol Pop',Math.round(p*.7),30),P('🧸','Teddy',Math.round(p*1.3),15),P('💎','Diamond',p*3,5)];
+const C=[
+ {n:'Daily case',e:'🎁',p:0,items:make(10)},
+ {n:'Sweet Case',e:'🧁',p:25,items:make(25)},
+ {n:'Attic Key',e:'🗝️',p:50,items:make(50)},
+ {n:'Premier League',e:'🏆',p:99,items:make(99)},
+ {n:'Spark Ring',e:'💍',p:149,items:make(149)}];
+let S={bal:500,inv:[],won:[],daily:0,spins:0,claimed:[]};
+try{Object.assign(S,JSON.parse(localStorage.getItem('cases')||'{}'))}catch(e){}
+const $=id=>document.getElementById(id);
+const save=()=>{try{localStorage.setItem('cases',JSON.stringify(S))}catch(e){}render()};
+const T=[{n:'Open 1 case',need:1,r:50},{n:'Open 10 cases',need:10,r:200},{n:'Open 50 cases',need:50,r:1000}];
+function render(){
+ $('bal').textContent=S.bal;
+ $('cases').innerHTML=C.map((c,i)=>i?`<div class="tile" onclick="openCase(${i})"><div class="i">${c.e}</div><b>${c.n}</b><div class="gold">${c.p} ★</div></div>`:'').join('');
+ $('feed').innerHTML=S.won.length?S.won.map(w=>`<div class="tile">${w.e} ${w.n}<div class="gold">${w.v} ★</div></div>`).join(''):'<small>Open a case to see wins here</small>';
+ $('inv').innerHTML=S.inv.length?S.inv.map((w,i)=>`<div class="row"><span style="font-size:32px">${w.e}</span><b>${w.n}</b><button onclick="sell(${i})">Sell ${w.v} ★</button></div>`).join(''):'<small>Your inventory is empty</small>';
+ $('rank').innerHTML=`<div class="row"><b>🏆 You</b><b>${S.spins} cases opened</b></div><p class="demo">Other players appear after we connect the server</p>`;
+ $('tasks').innerHTML=T.map((t,i)=>`<div class="row"><div><b>${t.n}</b><br><small>${Math.min(S.spins,t.need)}/${t.need} · +${t.r} ★</small></div><button ${S.spins<t.need||S.claimed.includes(i)?'disabled':''} onclick="claim(${i})">${S.claimed.includes(i)?'Done':'Claim'}</button></div>`).join('');
+ tick();
+}
+function tick(){
+ const l=S.daily+864e5-Date.now();
+ $('dailyB').disabled=l>0;
+ $('dailyT').textContent=l>0?'Free in '+new Date(l).toISOString().slice(11,19):'Ready now!';
+}
+setInterval(tick,1000);
+let busy=false;
+function openCase(i){
+ const c=C[i];
+ $('modal').style.display='block';
+ $('modal').innerHTML=`<h1>${c.e} ${c.n}</h1><div class="reel"><div id="strip">${c.items.map(x=>`<div class="it">${x.e}</div>`).join('')}</div></div>
+ <button id="go" onclick="spin(${i})">${c.p?'Spin for '+c.p+' ★':'Open free'}</button> <button id="x" style="background:#29405f" onclick="close_()">Back</button>
+ <h2>Prizes and odds</h2>${c.items.map(x=>`<div class="row">${x.e} ${x.n} · ${x.v} ★<b>${x.c}%</b></div>`).join('')}`;
+}
+function close_(){if(!busy)$('modal').style.display='none'}
+function pick(items){let r=Math.random()*100;for(const x of items){if((r-=x.c)<0)return x}return items[0]}
+function spin(i){
+ const c=C[i];
+ if(busy)return;
+ if(!i&&Date.now()<S.daily+864e5)return alert('Come back later');
+ if(S.bal<c.p)return alert('Not enough Stars. Tap Top up.');
+ const win=pick(c.items);
+ S.bal-=c.p;S.spins++;if(!i)S.daily=Date.now();
+ S.inv.unshift(win);S.won=[win,...S.won].slice(0,10);save();
+ busy=true;$('go').disabled=$('x').disabled=true;
+ const list=Array.from({length:50},(_,k)=>k==42?win:pick(c.items)),s=$('strip');
+ s.innerHTML=list.map(x=>`<div class="it">${x.e}</div>`).join('');
+ s.style.transition='none';s.style.transform='none';s.offsetWidth;
+ s.style.transition='transform 5s cubic-bezier(.1,.7,.1,1)';
+ s.style.transform=`translateX(${s.parentElement.clientWidth/2-42*110-55}px)`;
+ setTimeout(()=>{busy=false;$('x').disabled=false;$('go').disabled=!i;$('go').textContent=i?'Spin again for '+c.p+' ★':'Opened';
+  tg?.HapticFeedback?.notificationOccurred('success');
+  $('go').insertAdjacentHTML('beforebegin',`<h2 id="res">You won ${win.e} ${win.n}</h2>`);
+  document.querySelectorAll('#res').forEach((e,k,a)=>{if(k<a.length-1)e.remove()});
+ },5100);
+}
+function sell(i){S.bal+=S.inv.splice(i,1)[0].v;save()}
+function claim(i){if(S.claimed.includes(i)||S.spins<T[i].need)return;S.claimed.push(i);S.bal+=T[i].r;save()}
+function topup(){S.bal+=500;save();alert('+500 demo Stars')}
+function share(){const u='https://t.me/share/url?url='+encodeURIComponent('https://t.me/'+BOT);tg?.openTelegramLink?tg.openTelegramLink(u):window.open(u)}
+const tabs=[['Inventory','📦'],['Friends','👥'],['Home','🏠'],['Rating','🏆'],['Rewards','🎁']];
+function go(n){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id==n));$('title').textContent=n;
+ $('nav').innerHTML=tabs.map(([t,e])=>`<button class="${t==n?'on':''}" onclick="go('${t}')"><span>${e}</span>${t}</button>`).join('')}
+go('Home');render();
+</script></body></html>
